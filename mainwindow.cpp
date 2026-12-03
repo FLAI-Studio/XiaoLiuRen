@@ -6,7 +6,16 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QScroller>
+#include <QAbstractSlider>
+#include <QAbstractItemView>
+#include <QAbstractButton>
+#include <QLineEdit>
+#include <QComboBox>
+#include <QTouchEvent>
+#include <QMouseEvent>
+#include <QApplication>
 #include <QFrame>
 #include <QDate>
 #include <QTime>
@@ -38,6 +47,127 @@ int shichenFromClock(int clockHour)
 {
     return ((clockHour + 1) / 2) % 12 + 1;
 }
+
+// 手指（或鼠标）按住页面拖动即可滚动。
+// 不依赖 QScroller：安卓上触摸事件不一定被合成为鼠标事件，QScroller 的
+// TouchGesture / LeftMouseButtonGesture 各管一路，很容易两边都落空；
+// 这里直接在应用层同时处理 Touch 与 Mouse 两种输入。
+class ScrollDragFilter : public QObject {
+public:
+    explicit ScrollDragFilter(QScrollArea* area)
+        : QObject(area), m_area(area), m_viewport(area->viewport())
+    {
+        qApp->installEventFilter(this);
+    }
+    ~ScrollDragFilter() override { qApp->removeEventFilter(this); }
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* ev) override
+    {
+        auto* w = qobject_cast<QWidget*>(obj);
+        if (!w || !(w == m_viewport || m_viewport->isAncestorOf(w)))
+            return false;
+
+        switch (ev->type()) {
+        case QEvent::MouseButtonPress: {
+            auto* me = static_cast<QMouseEvent*>(ev);
+            if (me->button() != Qt::LeftButton)
+                return false;
+            if (QDateTime::currentMSecsSinceEpoch() < m_ignoreMouseUntil)
+                return true; // 刚结束一次触摸拖动，吞掉 Qt 合成的鼠标点击
+            if (isInteractive(w))
+                return false;
+            begin(me->globalPosition());
+            return false;
+        }
+        case QEvent::MouseMove: {
+            auto* me = static_cast<QMouseEvent*>(ev);
+            if (!m_pressed || !(me->buttons() & Qt::LeftButton))
+                return false;
+            return dragTo(me->globalPosition());
+        }
+        case QEvent::MouseButtonRelease: {
+            if (!m_pressed)
+                return false;
+            const bool dragged = m_dragging;
+            end();
+            return dragged;
+        }
+        case QEvent::TouchBegin: {
+            auto* te = static_cast<QTouchEvent*>(ev);
+            if (te->points().isEmpty() || isInteractive(w))
+                return false;
+            begin(te->points().constFirst().globalPosition());
+            return false;
+        }
+        case QEvent::TouchUpdate: {
+            auto* te = static_cast<QTouchEvent*>(ev);
+            if (!m_pressed || te->points().isEmpty())
+                return false;
+            return dragTo(te->points().constFirst().globalPosition());
+        }
+        case QEvent::TouchEnd: {
+            if (!m_pressed)
+                return false;
+            const bool dragged = m_dragging;
+            end();
+            if (dragged) {
+                m_ignoreMouseUntil = QDateTime::currentMSecsSinceEpoch() + 400;
+                return true;
+            }
+            return false;
+        }
+        default:
+            break;
+        }
+        return false;
+    }
+
+private:
+    // 起点落在滑块/按钮/列表/输入框上时不要抢，交给控件自己处理
+    bool isInteractive(QWidget* w) const
+    {
+        for (QWidget* p = w; p && p != m_viewport; p = p->parentWidget()) {
+            if (qobject_cast<QAbstractSlider*>(p) || qobject_cast<QAbstractButton*>(p)
+                || qobject_cast<QAbstractItemView*>(p) || qobject_cast<QLineEdit*>(p)
+                || qobject_cast<QComboBox*>(p))
+                return true;
+        }
+        return false;
+    }
+
+    void begin(const QPointF& globalPos)
+    {
+        m_pressed = true;
+        m_dragging = false;
+        m_start = globalPos;
+        m_startValue = m_area->verticalScrollBar()->value();
+    }
+
+    bool dragTo(const QPointF& globalPos)
+    {
+        const qreal dy = globalPos.y() - m_start.y();
+        if (!m_dragging && qAbs(dy) < 8)
+            return false; // 小于阈值当作点击，不拦截
+        m_dragging = true;
+        m_area->verticalScrollBar()->setValue(m_startValue - qRound(dy));
+        return true;
+    }
+
+    void end()
+    {
+        m_pressed = false;
+        m_dragging = false;
+    }
+
+    QScrollArea* m_area;
+    QWidget* m_viewport;
+    bool m_pressed = false;
+    bool m_dragging = false;
+    QPointF m_start;
+    int m_startValue = 0;
+    qint64 m_ignoreMouseUntil = 0;
+};
 
 } // namespace
 
@@ -144,6 +274,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     // ---------- 历史记录 ----------
     historyList = new QListWidget();
     historyList->setMaximumHeight(130);
+    // 历史列表也支持手指滑动（页面本身由 ScrollDragFilter 处理）
+    QScroller::grabGesture(historyList->viewport(), QScroller::TouchGesture);
     connect(historyList, &QListWidget::itemClicked, this, &MainWindow::onHistoryItemClicked);
     connect(historyList, &QListWidget::currentRowChanged,
             this, &MainWindow::onHistorySelectionChanged);
@@ -200,11 +332,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     scrollArea->setWidget(central);
     setCentralWidget(scrollArea);
 
-    // 触摸屏（Android）上用手指拖动即可滚动；桌面滚轮不受影响
-    QScroller::grabGesture(scrollArea->viewport(), QScroller::TouchGesture);
-#ifdef Q_OS_ANDROID
-    QScroller::grabGesture(scrollArea->viewport(), QScroller::LeftMouseButtonGesture);
-#endif
+    // 手指 / 鼠标按住页面拖动即可滚动（见 ScrollDragFilter）
+    new ScrollDragFilter(scrollArea);
 
     // ---------- 加载配置 ----------
     loadConfig();
