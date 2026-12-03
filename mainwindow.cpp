@@ -6,6 +6,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QScrollArea>
+#include <QScroller>
 #include <QFrame>
 #include <QDate>
 #include <QTime>
@@ -198,6 +199,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     scrollArea->setFrameShape(QFrame::NoFrame);
     scrollArea->setWidget(central);
     setCentralWidget(scrollArea);
+
+    // 触摸屏（Android）上用手指拖动即可滚动；桌面滚轮不受影响
+    QScroller::grabGesture(scrollArea->viewport(), QScroller::TouchGesture);
+#ifdef Q_OS_ANDROID
+    QScroller::grabGesture(scrollArea->viewport(), QScroller::LeftMouseButtonGesture);
+#endif
 
     // ---------- 加载配置 ----------
     loadConfig();
