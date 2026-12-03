@@ -1,7 +1,9 @@
 #ifndef CORE_H
 #define CORE_H
 
-// 九宫数据
+#include <cstddef>
+
+// 九宫数据（小六壬六神 + 大吉/小安/速断，共九宫）
 struct Palace {
     const char* name;
     const char* nature;
@@ -9,7 +11,9 @@ struct Palace {
     const char* advice;
 };
 
-static const Palace PALACES[9] = {
+inline constexpr int PALACE_COUNT = 9;
+
+inline constexpr Palace PALACES[PALACE_COUNT] = {
     {"大安", "吉", "青龙临位，安稳无忧", "事情平稳，安心等待即可。"},
     {"留连", "凶", "玄武纠缠，拖延阻碍", "事情有拖延，需耐心应对阻力。"},
     {"速喜", "吉", "朱雀报喜，快速有成", "好运来得快，抓紧行动别犹豫！"},
@@ -21,15 +25,19 @@ static const Palace PALACES[9] = {
     {"速断", "平", "当机立断，速战速决", "犹豫就会败北，立刻做决定！"}
 };
 
-// 核心算法
-inline void divinate(int month, int day, int hour, int& s1, int& s2, int& s3) {
+// 核心算法：大安起正月，月上起初一，日上起子时。
+// 即：月宫按 month 定位；日从月宫起数，第 1 日仍在本宫，故前进 day-1 格；
+//     时辰从日宫起数，第 1 个时辰仍在本宫，故前进 hour-1 格。
+// month: 1-12（农历月），day: 1-30（农历日），hour: 1-12（时辰，子=1 ... 亥=12）
+inline void divinate(int month, int day, int hour, int& s1, int& s2, int& s3)
+{
     auto calcStep = [](int base, int add) -> int {
-        int r = (base + add) % 9;
-        return r == 0 ? 9 : r;
+        int r = (base + add) % PALACE_COUNT;
+        return r == 0 ? PALACE_COUNT : r;
     };
-    s1 = calcStep(month % 9, 0);
-    s2 = calcStep(s1, day);
-    s3 = calcStep(s2, hour);
+    s1 = calcStep(month % PALACE_COUNT, 0);
+    s2 = calcStep(s1, day - 1);
+    s3 = calcStep(s2, hour - 1);
 }
 
 #endif // CORE_H

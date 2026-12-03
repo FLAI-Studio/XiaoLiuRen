@@ -1,0 +1,19 @@
+# Qt Creator
+*.user
+*.pro.user
+.qtcreator/
+
+# 构建输出
+build/
+build_android/
+dist/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.apk
+
+# 系统文件
+.DS_Store
+Thumbs.db

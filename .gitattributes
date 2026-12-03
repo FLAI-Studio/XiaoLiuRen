@@ -1,0 +1,7 @@
+# 统一使用 LF，二进制资源不转换
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
+*.apk binary
