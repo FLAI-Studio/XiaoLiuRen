@@ -81,10 +81,11 @@ protected:
             return false;
         }
         case QEvent::MouseMove: {
-            auto* me = static_cast<QMouseEvent*>(ev);
-            if (!m_pressed || !(me->buttons() & Qt::LeftButton))
+            if (!m_pressed)
                 return false;
-            return dragTo(me->globalPosition());
+            // 安卓上 Qt 把触摸合成成鼠标事件时，move 的 buttons 常常是 0；
+            // 只认“按下过左键”的状态，不再要求 buttons 里带 LeftButton。
+            return dragTo(static_cast<QMouseEvent*>(ev)->globalPosition());
         }
         case QEvent::MouseButtonRelease: {
             if (!m_pressed)

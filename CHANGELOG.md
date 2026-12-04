@@ -3,8 +3,10 @@
 ## v0.2.1（2026-12-03，2026-12-04 修订）
 
 - 页脚「开发者」下方新增一行：**数据提供：Adam**。
-- **修复 Android 上页面无法滑动**：新增 `ScrollDragFilter`，在应用层同时处理触摸与鼠标拖动，
-  手指按住页面即可上下滚动（不再依赖 QScroller 的手势识别）；历史列表单独用 QScroller 支持触摸滑动。
+- **修复 Android 上页面无法滑动**：新增 `ScrollDragFilter`，在应用层同时处理触摸与鼠标拖动。
+  安卓把触摸合成的 mouse move 事件里 `buttons` 常常是 0，所以不能再用 `buttons & LeftButton`
+  判断是否在拖动；改为只认“按下过左键”的状态。已在 iQOO Neo 10 Pro / Android 16 上实测：
+  上滑到底、下拉回顶正常。历史列表单独用 QScroller 支持触摸滑动。
 - 版本保持 0.2.1（Android `versionCode 201`），Windows 与 Android 安装包重新打包。
 - 其余功能与 v0.2.0 相同。
 
